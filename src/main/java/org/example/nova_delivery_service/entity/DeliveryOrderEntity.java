@@ -25,6 +25,9 @@ public class DeliveryOrderEntity {
     @Column(name = "buyer_id")
     private UUID buyerId;
 
+    @Column(name = "store_id")
+    private UUID storeId;
+
     @Column(name = "assigned_agent_id")
     private UUID assignedAgentId;
 
@@ -79,6 +82,7 @@ public class DeliveryOrderEntity {
 
     public String getOrderId() { return orderId; }
     public UUID getBuyerId() { return buyerId; }
+    public UUID getStoreId() { return storeId; }
     public UUID getAssignedAgentId() { return assignedAgentId; }
     public DeliveryStatus getStatus() { return status; }
     public DeliveryPendingReason getPendingReason() { return pendingReason; }
@@ -93,6 +97,7 @@ public class DeliveryOrderEntity {
 
     public void assignTo(UUID agentId) { assignedAgentId = agentId; }
     public void setBuyerIdForRegistration(UUID buyerId) { this.buyerId = buyerId; }
+    public void setStoreIdForRegistration(UUID storeId) { this.storeId = storeId; }
     public void updateStatus(DeliveryStatus status, DeliveryPendingReason reason) {
         this.status = status;
         this.pendingReason = status == DeliveryStatus.pending ? reason : null;

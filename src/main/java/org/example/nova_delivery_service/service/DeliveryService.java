@@ -83,6 +83,32 @@ public class DeliveryService {
     }
 
     @Transactional(readOnly = true)
+    public PageResponse<OrderResponse> listSellerDeliveries(
+            UUID storeId,
+            DeliveryStatus status,
+            int page,
+            int limit
+    ) {
+        Pageable pageable = pageable(page, limit);
+        Page<DeliveryOrderEntity> result = status == null
+                ? orders.findByStoreId(storeId, pageable)
+                : orders.findByStoreIdAndStatus(storeId, status, pageable);
+        return new PageResponse<>(
+                result.getContent().stream().map(this::toOrderResponse).toList(),
+                pageMeta(result)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public TrackingResponse getSellerDeliveryTracking(String orderId, UUID storeId) {
+        DeliveryOrderEntity order = requireOrder(orderId);
+        if (order.getStoreId() == null || !order.getStoreId().equals(storeId)) {
+            throw notFound();
+        }
+        return tracking(order);
+    }
+
+    @Transactional(readOnly = true)
     public OrderResponse getAssignedOrder(String orderId, UUID agentId) {
         return toOrderResponse(requireAssignedOrder(orderId, agentId));
     }
@@ -257,17 +283,21 @@ public class DeliveryService {
     }
 
     @Transactional
-    public void registerOrder(String orderId, UUID buyerId) {
+    public void registerOrder(String orderId, UUID buyerId, UUID storeId) {
         if (orderId == null || orderId.isBlank() || orderId.length() > 120) {
             throw badRequest("Order id must contain between 1 and 120 characters");
         }
         if (buyerId == null) {
             throw badRequest("Buyer id is required");
         }
+        if (storeId == null) {
+            throw badRequest("Store id is required");
+        }
         DeliveryOrderEntity order = orders.findLockedById(orderId).orElse(null);
         if (order == null) {
             order = new DeliveryOrderEntity(orderId);
             order.setBuyerIdForRegistration(buyerId);
+            order.setStoreIdForRegistration(storeId);
             orders.save(order);
             return;
         }
@@ -276,6 +306,12 @@ public class DeliveryService {
             orders.save(order);
         } else if (!order.getBuyerId().equals(buyerId)) {
             throw badRequest("Order is already registered to a different buyer");
+        }
+        if (order.getStoreId() == null) {
+            order.setStoreIdForRegistration(storeId);
+            orders.save(order);
+        } else if (!order.getStoreId().equals(storeId)) {
+            throw badRequest("Order is already registered to a different store");
         }
     }
 

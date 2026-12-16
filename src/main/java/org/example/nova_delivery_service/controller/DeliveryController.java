@@ -2,6 +2,7 @@ package org.example.nova_delivery_service.controller;
 
 import org.example.nova_delivery_service.domain.DeliveryAgentStatus;
 import org.example.nova_delivery_service.domain.DeliveryStatus;
+import org.example.nova_delivery_service.client.StoreOwnershipClient;
 import org.example.nova_delivery_service.dto.DeliveryRequests.Assignment;
 import org.example.nova_delivery_service.dto.DeliveryRequests.AvailabilityUpdate;
 import org.example.nova_delivery_service.dto.DeliveryRequests.EventInput;
@@ -32,9 +33,11 @@ import java.util.UUID;
 @RequestMapping("/api")
 public class DeliveryController {
     private final DeliveryService deliveryService;
+    private final StoreOwnershipClient storeOwnershipClient;
 
-    public DeliveryController(DeliveryService deliveryService) {
+    public DeliveryController(DeliveryService deliveryService, StoreOwnershipClient storeOwnershipClient) {
         this.deliveryService = deliveryService;
+        this.storeOwnershipClient = storeOwnershipClient;
     }
 
     @GetMapping("/delivery/orders")
@@ -108,6 +111,32 @@ public class DeliveryController {
         );
     }
 
+    @GetMapping("/seller/deliveries")
+    public PageResponse<OrderResponse> listSellerDeliveries(
+            @RequestHeader(name = "x-user-id", required = false) String userId,
+            @RequestHeader(name = "x-user-role", required = false) String role,
+            @RequestHeader(name = "x-store-id", required = false) String storeId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(required = false) DeliveryStatus status
+    ) {
+        UUID sellerId = requireUser(userId, role, "seller");
+        UUID ownedStoreId = requireOwnedStore(sellerId, storeId);
+        return deliveryService.listSellerDeliveries(ownedStoreId, status, page, limit);
+    }
+
+    @GetMapping("/seller/deliveries/{id}")
+    public TrackingResponse getSellerDelivery(
+            @PathVariable String id,
+            @RequestHeader(name = "x-user-id", required = false) String userId,
+            @RequestHeader(name = "x-user-role", required = false) String role,
+            @RequestHeader(name = "x-store-id", required = false) String storeId
+    ) {
+        UUID sellerId = requireUser(userId, role, "seller");
+        UUID ownedStoreId = requireOwnedStore(sellerId, storeId);
+        return deliveryService.getSellerDeliveryTracking(id, ownedStoreId);
+    }
+
     @GetMapping("/admin/delivery/agents")
     public PageResponse<AgentResponse> listAgents(
             @RequestHeader(name = "x-user-id", required = false) String userId,
@@ -176,6 +205,22 @@ public class DeliveryController {
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Authenticated user id must be a UUID");
         }
+    }
+
+    private UUID requireOwnedStore(UUID sellerId, String rawStoreId) {
+        if (rawStoreId == null || rawStoreId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "X-Store-Id header is required");
+        }
+        final UUID storeId;
+        try {
+            storeId = UUID.fromString(rawStoreId);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Store id must be a UUID");
+        }
+        if (!storeOwnershipClient.isOwnedBy(sellerId, storeId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Store not found");
+        }
+        return storeId;
     }
 
     private DeliveryAgentStatus parseAgentStatus(String status) {

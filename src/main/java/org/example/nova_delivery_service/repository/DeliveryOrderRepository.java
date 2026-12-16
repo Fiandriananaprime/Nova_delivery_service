@@ -21,6 +21,8 @@ public interface DeliveryOrderRepository extends JpaRepository<DeliveryOrderEnti
             DeliveryStatus status,
             Pageable pageable
     );
+    Page<DeliveryOrderEntity> findByStoreId(UUID storeId, Pageable pageable);
+    Page<DeliveryOrderEntity> findByStoreIdAndStatus(UUID storeId, DeliveryStatus status, Pageable pageable);
     long countByAssignedAgentIdAndStatusNotIn(UUID agentId, Collection<DeliveryStatus> statuses);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

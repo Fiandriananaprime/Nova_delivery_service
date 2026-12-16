@@ -34,7 +34,7 @@ public class InternalDeliveryController {
             @RequestBody Registration registration
     ) {
         requireToken(suppliedToken);
-        deliveryService.registerOrder(orderId, registration.buyerId());
+        deliveryService.registerOrder(orderId, registration.buyerId(), registration.storeId());
     }
 
     private void requireToken(String suppliedToken) {
@@ -49,6 +49,6 @@ public class InternalDeliveryController {
         }
     }
 
-    public record Registration(UUID buyerId) {
+    public record Registration(UUID buyerId, UUID storeId) {
     }
 }
