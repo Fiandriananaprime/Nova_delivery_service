@@ -27,6 +27,7 @@ import org.example.nova_delivery_service.repository.DeliveryEventRepository;
 import org.example.nova_delivery_service.repository.DeliveryLocationRepository;
 import org.example.nova_delivery_service.repository.DeliveryOrderRepository;
 import org.example.nova_delivery_service.client.OrderStatusCallbackClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -50,6 +51,7 @@ public class DeliveryService {
     private final DeliveryEventRepository events;
     private final DeliveryLocationRepository locations;
     private final OrderStatusCallbackClient callbackClient;
+    private final DeliveryCallbackOutboxService callbackOutboxService;
 
     public DeliveryService(
             DeliveryAgentRepository agents,
@@ -58,11 +60,24 @@ public class DeliveryService {
             DeliveryLocationRepository locations,
             OrderStatusCallbackClient callbackClient
     ) {
+        this(agents, orders, events, locations, callbackClient, null);
+    }
+
+    @Autowired
+    public DeliveryService(
+            DeliveryAgentRepository agents,
+            DeliveryOrderRepository orders,
+            DeliveryEventRepository events,
+            DeliveryLocationRepository locations,
+            OrderStatusCallbackClient callbackClient,
+            DeliveryCallbackOutboxService callbackOutboxService
+    ) {
         this.agents = agents;
         this.orders = orders;
         this.events = events;
         this.locations = locations;
         this.callbackClient = callbackClient;
+        this.callbackOutboxService = callbackOutboxService;
     }
 
     @Transactional(readOnly = true)
@@ -316,11 +331,15 @@ public class DeliveryService {
     }
 
     private void notifyOrderStatus(String orderId, DeliveryStatus status) {
-        if (status == DeliveryStatus.processing) {
-            callbackClient.send(orderId, "out_of_delivery");
-        } else if (status == DeliveryStatus.delivered) {
-            callbackClient.send(orderId, "delivered");
+        String targetStatus = status == DeliveryStatus.processing
+                ? "out_of_delivery"
+                : status == DeliveryStatus.delivered ? "delivered" : null;
+        if (targetStatus == null) return;
+        if (callbackOutboxService != null) {
+            callbackOutboxService.enqueue(orderId, targetStatus);
+            return;
         }
+        callbackClient.send(orderId, targetStatus);
     }
 
     private EventState resolveEventState(EventInput input) {
