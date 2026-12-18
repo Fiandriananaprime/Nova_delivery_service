@@ -65,3 +65,8 @@ The service must remain behind the API Gateway/private network. Internal registr
 ## CI
 
 GitHub Actions runs Maven verification and tests on Java 17. Keep integration credentials and database test fixtures separate from production.
+
+## Shared gRPC contracts
+
+- The local `.proto` copy was removed; the service consumes canonical contracts from `nova_grpc/proto` (version `0.6.1`).
+- Verify with `./mvnw -q test`.
